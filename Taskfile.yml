@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+version: '3'
+
+tasks:
+  setup:
+    desc: Install locked project tooling (Node 24 and npm must be installed)
+    cmds:
+      - npm ci --ignore-scripts
+  check:
+    desc: Check documentation
+    cmds:
+      - npm run check
+  test:
+    desc: Test PyPI metadata, dispatch, proof, and publication verification actions
+    cmds:
+      - npm test
+  verify:
+    desc: Run checks and tests
+    cmds:
+      - task: check
+      - task: test

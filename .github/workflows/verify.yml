@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Verify PyPI actions
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  merge_group:
+    types: [checks_requested]
+  workflow_call:
+    outputs:
+      image-changed:
+        description: Whether tooling image inputs changed since the base or previous release.
+        value: ${{ jobs.verify.outputs.image-changed }}
+permissions:
+  contents: read
+jobs:
+  verify:
+    # Runs on the host until the first pypi-action tooling image is published.
+    runs-on: ubuntu-24.04
+    outputs:
+      image-changed: ${{ steps.image.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Detect tooling image input changes
+        id: image
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE" ]; then
+            base="$PR_BASE"
+          elif [ "$EVENT_NAME" = "merge_group" ] && [ -n "$MERGE_BASE" ]; then
+            base="$MERGE_BASE"
+          else
+            base=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true)
+          fi
+          if [ -z "$base" ] || ! git diff --quiet "$base" HEAD -- \
+              Dockerfile tools/tooling/ .github/workflows/tooling-image.yml \
+              .github/actions/check-pypi-metadata/uploader-constraints.txt \
+              package.json package-lock.json; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.22.3'
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: '3.54.0'
+      - run: task setup
+      - run: task verify
+  tooling-image:
+    needs: verify
+    if: needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true'
+    uses: ./.github/workflows/tooling-image.yml
+    permissions:
+      contents: read
+  release-candidate:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    permissions:
+      contents: read
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.4.2
+  verification-gate:
+    name: Repository verification gate
+    if: always()
+    needs: [verify, tooling-image, release-candidate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.4.2
+        with:
+          needs: ${{ toJSON(needs) }}
+          required-jobs: verify, tooling-image, release-candidate
+          allowed-skips: '{"push":["release-candidate"],"workflow_dispatch":["release-candidate"],"merge_group":["release-candidate"]}'

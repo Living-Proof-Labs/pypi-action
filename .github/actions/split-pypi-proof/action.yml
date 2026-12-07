@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Authenticate a split Python release
+description: Discover an exact robot release or stage its original verified PyPI files.
+inputs:
+  mode:
+    description: discover in the Release completion relay, or stage in publish-pypi.yml.
+    required: true
+  distribution:
+    description: Reviewed canonical PyPI distribution name in the protected caller.
+    required: true
+  tag:
+    description: Exact immutable release tag, required only in stage mode.
+    required: false
+  source-sha:
+    description: Exact release commit, required only in stage mode.
+    required: false
+  relay-run-id:
+    description: Canonical relay run passed by dispatch-pypi, required only in stage mode.
+    required: false
+outputs:
+  tag:
+    description: Authenticated tag, empty when no enrolled release was assembled.
+    value: ${{ steps.proof.outputs.tag }}
+  source-sha:
+    description: Authenticated release commit, empty when no release was assembled.
+    value: ${{ steps.proof.outputs.source-sha }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '24.22.3'
+    - name: Verify the immutable release and its producer attempts
+      id: proof
+      shell: bash
+      env:
+        PROOF_ACTION_PATH: ${{ github.action_path }}
+        PROOF_MODE: ${{ inputs.mode }}
+        PROOF_DIST: ${{ inputs.distribution }}
+        PROOF_TAG: ${{ inputs.tag }}
+        PROOF_SHA: ${{ inputs.source-sha }}
+        PROOF_RELAY: ${{ inputs.relay-run-id }}
+        GH_TOKEN: ${{ github.token }}
+      run: node "$PROOF_ACTION_PATH/proof.mjs"
