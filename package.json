@@ -1,0 +1,17 @@
+{
+  "name": "living-proof-labs-pypi-action",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.10.0"
+  },
+  "scripts": {
+    "check": "markdownlint \"*.md\"",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "markdownlint-cli": "0.45.0",
+    "yaml": "2.8.1"
+  },
+  "license": "Apache-2.0"
+}

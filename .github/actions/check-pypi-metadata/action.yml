@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Check staged Python distribution metadata
+description: Strictly check staged files using the official uploader metadata dependencies, without publishing.
+inputs:
+  packages-dir:
+    description: Directory containing only the wheel(s) and source distribution, optionally with SHA256SUMS.
+    required: false
+    default: pypi-dist
+runs:
+  using: composite
+  steps:
+    - name: Refuse an OpenID Connect-enabled job
+      shell: bash
+      run: |
+        if [[ -v ACTIONS_ID_TOKEN_REQUEST_TOKEN || -v ACTIONS_ID_TOKEN_REQUEST_URL ]]; then
+          printf '%s\n' 'Run metadata checks in preparation, not in a job with OIDC credentials.' >&2
+          exit 1
+        fi
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '24.22.3'
+    - name: Check the staged Python distribution metadata
+      shell: bash
+      env:
+        METADATA_ACTION_PATH: ${{ github.action_path }}
+        METADATA_PACKAGES_DIR: ${{ inputs.packages-dir }}
+      run: node "$METADATA_ACTION_PATH/check.mjs"

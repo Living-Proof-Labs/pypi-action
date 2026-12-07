@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Verify Python distributions for PyPI
+description: Verify protected main and the exact tested distribution bytes without publishing.
+inputs:
+  checksums:
+    description: Trusted preparation job SHA256SUMS text (two spaces before each basename), never taken from an unverified download.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '24.22.3'
+    - name: Require protected main and exact tested distribution bytes
+      shell: bash
+      env:
+        PYPI_ACTION_PATH: ${{ github.action_path }}
+        PYPI_CHECKSUMS: ${{ inputs.checksums }}
+      run: node "$PYPI_ACTION_PATH/../publish-pypi/verify.mjs"
