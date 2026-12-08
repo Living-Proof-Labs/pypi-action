@@ -10,8 +10,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKFLOWS = path.join(ROOT, '.github/workflows');
 
 const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success'";
-const PUBLISHED_OR_TOOLING = "needs.release.outputs.published == 'true' || needs.publish-tooling.result == 'success'";
-const VERSION_TAG_COMMIT = "needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
+const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && (needs.release.outputs.published == 'true' || needs.publish-tooling.result == 'success') && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
+const RELEASE_IF = "needs.verify.result == 'success' && github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'";
+const PUBLISH_TOOLING_IF = "needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && needs.release.outputs.draft-created == 'true'";
 
 function neededJobs(job) {
   if (typeof job.needs === 'string') return [job.needs];
@@ -37,18 +38,18 @@ test('release workflow pins deploy-docs, build-manual, and release success condi
   const manualNeeds = neededJobs(manual);
   assert.ok(manualNeeds.includes('release'), 'build-manual must need release');
   assert.ok(manualNeeds.includes('publish-tooling'), 'build-manual must need publish-tooling');
-  const manualIf = String(manual.if);
-  assert.doesNotMatch(manualIf, /\balways\s*\(/, 'build-manual if must not use always()');
-  assert.match(manualIf, /!cancelled\(\)/, 'build-manual if must keep !cancelled()');
-  assert.ok(manualIf.includes(PUBLISHED_OR_TOOLING), 'build-manual if must keep the published/publish-tooling success guard');
-  assert.ok(manualIf.includes(VERSION_TAG_COMMIT), 'build-manual if must keep the version/tag/commit binding');
+  assert.doesNotMatch(String(manual.if), /\balways\s*\(/, 'build-manual if must not use always()');
+  assert.equal(manual.if, BUILD_MANUAL_IF);
 
   const release = job(workflow, 'release');
   assert.ok(neededJobs(release).includes('verify'), 'release must need verify');
-  assert.ok(
-    String(release.if).includes("needs.verify.result == 'success'"),
-    "release if must require needs.verify.result == 'success'",
-  );
+  assert.equal(release.if, RELEASE_IF);
+});
+
+test('publish-tooling if is exactly the draft-created gate', () => {
+  const workflow = parse(readFileSync(path.join(WORKFLOWS, 'release.yml'), 'utf8'));
+  const publish = job(workflow, 'publish-tooling');
+  assert.equal(publish.if, PUBLISH_TOOLING_IF);
 });
 
 test('every workflow YAML file parses', () => {
