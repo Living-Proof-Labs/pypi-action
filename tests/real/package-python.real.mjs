@@ -215,3 +215,19 @@ test('an out-of-date lockfile is refused rather than silently relocked', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a declared runtime dependency passes the hash-checked smoke install and import', () => {
+  const dir = project({
+    edit(d) {
+      const p = join(d, 'pyproject.toml');
+      writeFileSync(p, readFileSync(p, 'utf8').replace('dependencies = []', 'dependencies = ["packaging>=20"]'));
+      writeFileSync(join(d, 'src/pp_fixture/__init__.py'), 'import packaging\nVALUE = 1\n');
+    },
+  });
+  try {
+    const result = pkg(dir, { INPUT_VERSION: DEV_VERSION, INPUT_SMOKE_IMPORT: 'pp_fixture' });
+    assert.equal(result.status, 0, result.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

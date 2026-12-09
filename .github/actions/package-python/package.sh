@@ -89,13 +89,16 @@ if [ -n "$version_override" ]; then
 fi
 
 # Install the wheel alone into a clean environment, so dev dependencies and
-# preinstalled packages cannot hide a missing declaration. Dependencies come
-# from the index here; the offline runtime check is a separate integration test.
+# preinstalled packages cannot hide a missing declaration. Runtime dependencies
+# are exported from the lockfile with hashes and verified by pip --require-hashes
+# before installing the wheel itself with --no-deps.
 # pip (not uv) installs it: uv rejects the 42-digit .devN candidate versions
 # (their numeric segment exceeds 64 bits), while pip and the runtime image accept them.
 "$build_python" -m venv "$work/smoke"
 smoke_python="$work/smoke/bin/python"
-"$smoke_python" -m pip install --quiet --disable-pip-version-check "${wheels[0]}"
+env -u SETUPTOOLS_SCM_PRETEND_VERSION uv export --frozen --no-default-groups --no-emit-project --no-python-downloads -o "$work/smoke-requirements.txt"
+"$smoke_python" -m pip install --quiet --disable-pip-version-check --require-hashes -r "$work/smoke-requirements.txt"
+"$smoke_python" -m pip install --quiet --disable-pip-version-check --no-deps "${wheels[0]}"
 "$smoke_python" -m pip check
 if [ -n "$smoke_import" ]; then
   "$smoke_python" -c 'import importlib, sys; importlib.import_module(sys.argv[1])' "$smoke_import" ||
