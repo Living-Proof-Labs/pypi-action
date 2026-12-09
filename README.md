@@ -16,6 +16,9 @@ distributions to PyPI through Trusted Publishing.
 - [verify-pypi](.github/actions/verify-pypi/action.yml):
   verifies protected `main` and exact tested distribution bytes without
   publishing.
+- [package-python](.github/actions/package-python/action.yml):
+  builds wheel and source distributions from the locked environment and
+  verifies `SHA256SUMS`.
 - [split-pypi-proof](.github/actions/split-pypi-proof/action.yml):
   authenticates split robot releases and stages original verified PyPI files.
 

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Package Python distributions
+description: Build wheel and source distributions from the locked project environment and verify SHA256SUMS.
+inputs:
+  version:
+    description: >-
+      Optional PEP 440 version override (for example release-candidate.outputs.pep440-version).
+      Empty builds from the checked-out Git tag or VCS state.
+    required: false
+    default: ''
+  out-dir:
+    description: Output directory for built distributions and SHA256SUMS.
+    required: false
+    default: dist
+  checksums:
+    description: Write and verify SHA256SUMS for built wheels and source archives ('true' or 'false').
+    required: false
+    default: 'true'
+outputs:
+  version:
+    description: Built package version extracted from the wheel filename.
+    value: ${{ steps.package.outputs.version }}
+  wheel-name:
+    description: Built wheel filename.
+    value: ${{ steps.package.outputs.wheel-name }}
+  wheel-sha256:
+    description: SHA-256 hex digest of the built wheel.
+    value: ${{ steps.package.outputs.wheel-sha256 }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+    - name: Build wheel, source archive, and checksums
+      id: package
+      shell: bash
+      env:
+        PACKAGE_ACTION_PATH: ${{ github.action_path }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_OUT_DIR: ${{ inputs.out-dir }}
+        INPUT_CHECKSUMS: ${{ inputs.checksums }}
+      run: bash "$PACKAGE_ACTION_PATH/package.sh"
