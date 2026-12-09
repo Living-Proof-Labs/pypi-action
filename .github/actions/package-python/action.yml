@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Package Python distributions
+description: >-
+  Build one wheel and one source archive from the caller's lockfile in a fresh
+  environment, smoke-install the wheel in a clean environment, and write SHA256SUMS.
+  Requires uv, Python and git from the caller's pinned build image; installs none of them.
+inputs:
+  version:
+    description: >-
+      Optional PEP 440 version override (for example release-candidate.outputs.pep440-version).
+      Empty builds from the checked-out Git tag or VCS state.
+    required: false
+    default: ''
+  out-dir:
+    description: >-
+      Output directory for built distributions and SHA256SUMS. Must not exist or
+      must be empty; existing files are never deleted.
+    required: false
+    default: dist
+  checksums:
+    description: Write and verify SHA256SUMS for built wheels and source archives ('true' or 'false').
+    required: false
+    default: 'true'
+  smoke-import:
+    description: >-
+      Optional importable module name to import in a clean environment holding only
+      the built wheel and its declared dependencies.
+    required: false
+    default: ''
+outputs:
+  version:
+    description: Built package version, read from the wheel METADATA.
+    value: ${{ steps.package.outputs.version }}
+  wheel-name:
+    description: Built wheel filename.
+    value: ${{ steps.package.outputs.wheel-name }}
+  wheel-sha256:
+    description: SHA-256 hex digest of the built wheel.
+    value: ${{ steps.package.outputs.wheel-sha256 }}
+runs:
+  using: composite
+  steps:
+    - name: Build wheel, source archive, and checksums
+      id: package
+      shell: bash
+      env:
+        PACKAGE_ACTION_PATH: ${{ github.action_path }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_OUT_DIR: ${{ inputs.out-dir }}
+        INPUT_CHECKSUMS: ${{ inputs.checksums }}
+        INPUT_SMOKE_IMPORT: ${{ inputs.smoke-import }}
+      run: bash "$PACKAGE_ACTION_PATH/package.sh"

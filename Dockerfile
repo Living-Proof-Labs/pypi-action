@@ -3,6 +3,9 @@ FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde6
 LABEL org.opencontainers.image.title="pypi-action"
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl python3 python3-venv && rm -rf /var/lib/apt/lists/*
 # uv builds and installs Python projects (package-python and its tests); pinned by multi-arch index digest.
+# Integrity of this uv binary rests on that image digest plus Astral's release
+# attestation for the image, not on the release-tarball checksum: the binary in
+# the image is not byte-identical to the one in the release tarball.
 COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /uvx /usr/local/bin/
 COPY tools/tooling/install-task.sh /tmp/install-task.sh
 RUN --mount=type=secret,id=ca,required=false \

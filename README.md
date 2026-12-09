@@ -16,6 +16,10 @@ distributions to PyPI through Trusted Publishing.
 - [verify-pypi](.github/actions/verify-pypi/action.yml):
   verifies protected `main` and exact tested distribution bytes without
   publishing.
+- [package-python](.github/actions/package-python/action.yml):
+  builds one wheel and one source archive from a caller's lockfile in a fresh
+  environment, smoke-installs the wheel in a clean environment, and writes
+  `SHA256SUMS`.
 - [split-pypi-proof](.github/actions/split-pypi-proof/action.yml):
   authenticates split robot releases and stages original verified PyPI files.
 
@@ -49,11 +53,54 @@ jobs:
           packages-dir: pypi-dist/
 ```
 
+## Building a candidate with package-python
+
+`package-python` installs no tools. Run it in a build job whose image has
+Python, `uv` and `git` preinstalled and no Living Proof packages. Pin that image
+in the calling workflow, so refreshing the image never needs an action release.
+The caller's lockfile must include `build` and the build backend in its default
+dependency groups (for example the `dev` group).
+
+```yaml
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    # The caller's pinned build image:
+    container: ghcr.io/example/python-uv-build@sha256:<digest>
+    steps:
+      - uses: actions/checkout@<sha>
+        with:
+          fetch-depth: 0
+      - id: package
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@vX.Y.Z
+        with:
+          # Empty for a tagged release:
+          version: ${{ needs.candidate.outputs.pep440-version }}
+          out-dir: dist
+          smoke-import: my_package
+```
+
+- Builds from the locked environment (`uv sync --locked`) in a fresh directory
+  outside the checkout; it never reuses a `.venv`.
+- `out-dir` must not exist or must be empty. Nothing in it is ever deleted.
+- With `version` set, the build fails unless the wheel carries exactly that
+  PEP 440 version, so a project with a static version cannot produce a mislabeled
+  candidate. Without it, the version comes from the Git tag.
+- The wheel is installed alone into a clean environment with `pip` and checked
+  with `pip check`, so a dependency available only to the build cannot hide.
+  `smoke-import` also imports your package there. This step uses the package
+  index; the offline install test belongs in the Living Proof runtime image as a
+  separate integration check. It uses `pip` because `uv` refuses the 42-digit
+  `.devN` candidate versions.
+- Writes `SHA256SUMS` for the wheel and source archive, and outputs `version`,
+  `wheel-name` and `wheel-sha256`.
+
 ## Development
 
 ```bash
 task setup
 task verify
+task test:package  # real fixture builds; needs uv, git, network
 ```
 
 Extracted from `Living-Proof-Labs/collaboration-guidelines` commit

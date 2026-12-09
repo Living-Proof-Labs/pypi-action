@@ -29,6 +29,8 @@ jobs:
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$image" .
           test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
           docker run --rm "$image" task verify
+          # The real package-python builds run in the candidate image they will ship in.
+          docker run --rm "$image" task test:package
           mkdir -p tooling-candidate
           docker image inspect "$image" > "tooling-candidate/${ARCH}.json"
           docker save "$image" | gzip > "tooling-candidate/${ARCH}.tar.gz"
