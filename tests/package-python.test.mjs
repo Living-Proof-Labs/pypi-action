@@ -96,3 +96,89 @@ test('a missing uv fails with a message naming the build image', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('smoke install exports hashed requirements and installs with --require-hashes before --no-deps wheel', () => {
+  const { dir, bin } = sandbox({ withUv: false });
+  try {
+    for (const tool of ['awk', 'basename', 'cat', 'cp', 'env', 'ln', 'mkdir', 'sha256sum']) {
+      symlinkSync(spawnSync('which', [tool], { encoding: 'utf8' }).stdout.trim(), join(bin, tool));
+    }
+    const realPython = spawnSync('which', ['python3'], { encoding: 'utf8' }).stdout.trim();
+    const smokeLog = join(dir, 'smoke.log');
+    const buildPy = join(dir, 'fake-build-python');
+    const smokePy = join(dir, 'fake-smoke-python');
+
+    writeFileSync(smokePy, `#!/bin/bash
+echo "$*" >> "${smokeLog}"
+exit 0
+`);
+    chmodSync(smokePy, 0o755);
+
+    writeFileSync(buildPy, `#!/bin/bash
+set -e
+if [ "$1" = "-c" ] && [ "$2" = "import build" ]; then
+  exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "build" ]; then
+  outdir=""
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "--outdir" ]; then outdir="$2"; shift 2; else shift; fi
+  done
+  "${realPython}" -c '
+import sys, zipfile, pathlib
+out = pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(out / "pp_fixture-0.1.0-py3-none-any.whl", "w") as z:
+    z.writestr("pp_fixture-0.1.0.dist-info/METADATA", "Metadata-Version: 2.1\\nName: pp-fixture\\nVersion: 0.1.0\\n")
+(out / "pp_fixture-0.1.0.tar.gz").write_bytes(b"sdist")
+' "$outdir"
+  exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
+  mkdir -p "$3/bin"
+  ln -s "${smokePy}" "$3/bin/python"
+  exit 0
+fi
+exec "${realPython}" "$@"
+`);
+    chmodSync(buildPy, 0o755);
+
+    writeFileSync(join(bin, 'uv'), `#!/bin/bash
+set -e
+echo "$*" >> "${dir}/uv.log"
+if [ "$1" = "sync" ]; then
+  mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
+  ln -s "${buildPy}" "$UV_PROJECT_ENVIRONMENT/bin/python"
+  exit 0
+fi
+if [ "$1" = "export" ]; then
+  out=""
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi
+  done
+  : > "$out"
+  exit 0
+fi
+exit 1
+`);
+    chmodSync(join(bin, 'uv'), 0o755);
+
+    const result = run(dir, bin, { INPUT_OUT_DIR: 'dist' });
+    assert.equal(result.status, 0, result.stderr);
+
+    const uvCalls = readFileSync(join(dir, 'uv.log'), 'utf8').trim().split('\n');
+    const exportCall = uvCalls.find((line) => line.startsWith('export '));
+    assert.ok(exportCall, `expected uv export call, got: ${uvCalls.join(' | ')}`);
+    assert.match(exportCall, /--frozen/);
+    assert.match(exportCall, /--no-default-groups/);
+    assert.match(exportCall, /--no-emit-project/);
+    assert.doesNotMatch(exportCall, /--no-hashes/);
+
+    const pipCalls = readFileSync(smokeLog, 'utf8').trim().split('\n');
+    assert.ok(pipCalls.length >= 3, `expected deps install, wheel install, and pip check; got: ${pipCalls.join(' | ')}`);
+    assert.match(pipCalls[0], /^-m pip install .*--require-hashes .*-r /);
+    assert.match(pipCalls[1], /^-m pip install .*--no-deps .*\.whl$/);
+    assert.equal(pipCalls[2], '-m pip check');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

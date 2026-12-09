@@ -12,6 +12,9 @@ const PINNED_IMAGE = /^ghcr\.io\/living-proof-labs\/pypi-action:\d+\.\d+\.\d+@sh
 const HOST_SETUP = /^(actions\/setup-node|go-task\/setup-task|astral-sh\/setup-uv|actions\/setup-python)@/;
 
 test('verify runs inside the version- and digest-pinned tooling image', () => {
+  // npm test (task verify) runs offline without network access, so this check
+  // validates the version@sha256: format only; tests/real/verify-pin.real.mjs
+  // (run by task test:package) verifies the digest against the GitHub release.
   const job = load('verify.yml').jobs.verify;
   const image = typeof job.container === 'string' ? job.container : job.container?.image;
   assert.match(image ?? '', PINNED_IMAGE);
@@ -21,6 +24,17 @@ test('verify installs no tools on the host', () => {
   for (const step of load('verify.yml').jobs.verify.steps) {
     assert.doesNotMatch(step.uses ?? '', HOST_SETUP, `host tool setup step: ${step.uses}`);
   }
+});
+
+test('verify sends testing to the candidate image when package.json or package-lock.json changes', () => {
+  const step = load('verify.yml').jobs.verify.steps.find((s) => s.id === 'image');
+  assert.ok(step, 'verify must have an image-change detection step');
+  const normalized = step.run.replace(/\\\n/g, ' ');
+  const diffMatch = /git diff --quiet "\$base" HEAD -- ([^;]+)/.exec(normalized);
+  assert.ok(diffMatch, 'image-change detection step must diff against $base');
+  const paths = diffMatch[1].trim().split(/\s+/);
+  assert.ok(paths.includes('package.json'), 'package.json must trigger the candidate image when node_modules is reused');
+  assert.ok(paths.includes('package-lock.json'), 'package-lock.json must trigger the candidate image when node_modules is reused');
 });
 
 test('package-python real builds run in the pinned image, or in the candidate image when its inputs change', () => {
