@@ -17,7 +17,7 @@ tasks:
   test:package:
     desc: Build a locked fixture project with the package-python action (needs uv, git and the network)
     cmds:
-      - npm run test:package
+      - node --test tests/real/*.real.mjs
   verify:
     desc: Run checks and tests
     cmds:

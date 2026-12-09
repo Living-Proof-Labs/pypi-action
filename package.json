@@ -7,8 +7,7 @@
   },
   "scripts": {
     "check": "markdownlint \"*.md\"",
-    "test": "node --test tests/*.test.mjs",
-    "test:package": "node --test tests/real/*.real.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "markdownlint-cli": "0.45.0",
