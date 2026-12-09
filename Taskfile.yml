@@ -14,6 +14,10 @@ tasks:
     desc: Test PyPI metadata, dispatch, proof, and publication verification actions
     cmds:
       - npm test
+  test:package:
+    desc: Build a locked fixture project with the package-python action (needs uv, git and the network)
+    cmds:
+      - npm run test:package
   verify:
     desc: Run checks and tests
     cmds:

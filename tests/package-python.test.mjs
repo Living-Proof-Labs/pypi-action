@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+// Fast guard tests that need neither uv nor the network. The real build of a
+// locked project is tested in tests/real/package-python.real.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import YAML from 'yaml';
@@ -11,118 +13,85 @@ const ROOT = resolve('.');
 const ACTION_YML = join(ROOT, '.github/actions/package-python/action.yml');
 const PACKAGE_SH = join(ROOT, '.github/actions/package-python/package.sh');
 
-function makeFakeProject({ buildExit = 0 } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'pkg-action-'));
-  const binDir = join(dir, 'bin');
-  const venvBin = join(dir, '.venv/bin');
-  mkdirSync(binDir, { recursive: true });
-  mkdirSync(venvBin, { recursive: true });
-
-  // Fake uv records whether SETUPTOOLS_SCM_PRETEND_VERSION was unset.
-  const uv = join(binDir, 'uv');
-  writeFileSync(
-    uv,
-    `#!/usr/bin/env bash
-set -euo pipefail
-echo "uv:$* pretend=\${SETUPTOOLS_SCM_PRETEND_VERSION:-<unset>}" >> "${dir}/calls.log"
-`,
-  );
-  chmodSync(uv, 0o755);
-
-  // Fake .venv/bin/python simulates `python -m build --outdir <dir> --no-isolation`.
-  const py = join(venvBin, 'python');
-  writeFileSync(
-    py,
-    `#!/usr/bin/env bash
-set -euo pipefail
-if [ "${buildExit}" -ne 0 ]; then
-  exit "${buildExit}"
-fi
-out_dir=""
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --outdir) out_dir="$2"; shift 2 ;;
-    *) shift ;;
-  esac
-done
-ver="\${SETUPTOOLS_SCM_PRETEND_VERSION:-1.0.0}"
-echo "build:ver=$ver out=$out_dir" >> "${dir}/calls.log"
-mkdir -p "$out_dir"
-printf 'wheel-%s' "$ver" > "$out_dir/livingproof_example-\${ver}-py3-none-any.whl"
-printf 'sdist-%s' "$ver" > "$out_dir/livingproof_example-\${ver}.tar.gz"
-`,
-  );
-  chmodSync(py, 0o755);
-  return { dir, binDir };
+function sandbox({ withUv = true } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'pkg-guard-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  // Only tools the guards need; a recording uv proves the guards run before any build step.
+  for (const tool of ['ls', 'mktemp', 'rm']) {
+    symlinkSync(spawnSync('which', [tool], { encoding: 'utf8' }).stdout.trim(), join(bin, tool));
+  }
+  if (withUv) {
+    writeFileSync(join(bin, 'uv'), `#!/bin/bash\necho "$*" >> "${dir}/uv.log"\nexit 1\n`);
+    chmodSync(join(bin, 'uv'), 0o755);
+  }
+  return { dir, bin };
 }
 
-test('package-python action.yml declares expected inputs, outputs, and setup-uv pin', () => {
+function run(dir, bin, env) {
+  return spawnSync('/bin/bash', [PACKAGE_SH], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { PATH: bin, HOME: dir, ...env },
+  });
+}
+
+test('action.yml declares the expected inputs and outputs and installs no tools', () => {
   const doc = YAML.parse(readFileSync(ACTION_YML, 'utf8'));
-  assert.deepEqual(Object.keys(doc.inputs).sort(), ['checksums', 'out-dir', 'version']);
+  assert.deepEqual(Object.keys(doc.inputs).sort(), ['checksums', 'out-dir', 'smoke-import', 'version']);
   assert.deepEqual(Object.keys(doc.outputs).sort(), ['version', 'wheel-name', 'wheel-sha256']);
-  assert.match(doc.runs.steps[0].uses, /^astral-sh\/setup-uv@[0-9a-f]{40}$/);
+  // uv and Python come from the caller's pinned build image, not from this action.
+  for (const step of doc.runs.steps) {
+    assert.equal(step.uses, undefined, `unexpected nested action: ${step.uses}`);
+  }
 });
 
-test('package.sh unsets pretend version during uv sync, builds with 42-digit dev version, and verifies SHA256SUMS', () => {
-  const { dir, binDir } = makeFakeProject();
-  const outFile = join(dir, 'github_output');
+test('a non-empty out-dir is rejected and its files are preserved', () => {
+  const { dir, bin } = sandbox();
   try {
-    const devVer = '11.2.1.dev340000000004804919181900000000000000000001';
-    execFileSync('bash', [PACKAGE_SH], {
-      cwd: dir,
-      env: {
-        ...process.env,
-        PATH: `${binDir}:${process.env.PATH}`,
-        INPUT_VERSION: devVer,
-        INPUT_OUT_DIR: 'dist',
-        INPUT_CHECKSUMS: 'true',
-        SETUPTOOLS_SCM_PRETEND_VERSION: 'stale-env-value',
-        GITHUB_OUTPUT: outFile,
-      },
-    });
-    const log = readFileSync(join(dir, 'calls.log'), 'utf8');
-    assert.match(log, /uv:sync --locked --no-python-downloads pretend=<unset>/);
-    assert.match(log, new RegExp(`build:ver=${devVer} out=dist`));
-
-    const sums = readFileSync(join(dir, 'dist/SHA256SUMS'), 'utf8');
-    assert.match(sums, new RegExp(`livingproof_example-${devVer}-py3-none-any\\.whl`));
-    assert.match(sums, new RegExp(`livingproof_example-${devVer}\\.tar\\.gz`));
-
-    const outputs = readFileSync(outFile, 'utf8');
-    assert.match(outputs, new RegExp(`version=${devVer}`));
-    assert.match(outputs, new RegExp(`wheel-name=livingproof_example-${devVer}-py3-none-any\\.whl`));
-    assert.match(outputs, /wheel-sha256=[0-9a-f]{64}/);
+    mkdirSync(join(dir, 'dist'));
+    writeFileSync(join(dir, 'dist/keep.txt'), 'precious');
+    const result = run(dir, bin, { INPUT_OUT_DIR: 'dist' });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /not empty/);
+    assert.equal(readFileSync(join(dir, 'dist/keep.txt'), 'utf8'), 'precious');
+    assert.equal(existsSync(join(dir, 'uv.log')), false, 'uv must not run before the guard');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('package.sh skips SHA256SUMS when checksums=false and rejects invalid checksums flag', () => {
-  const { dir, binDir } = makeFakeProject();
-  const outFile = join(dir, 'github_output');
+test('an out-dir that is a file is rejected and preserved', () => {
+  const { dir, bin } = sandbox();
   try {
-    execFileSync('bash', [PACKAGE_SH], {
-      cwd: dir,
-      env: {
-        ...process.env,
-        PATH: `${binDir}:${process.env.PATH}`,
-        INPUT_VERSION: '',
-        INPUT_OUT_DIR: 'out',
-        INPUT_CHECKSUMS: 'false',
-        GITHUB_OUTPUT: outFile,
-      },
-    });
-    assert.throws(() => readFileSync(join(dir, 'out/SHA256SUMS'), 'utf8'));
-    const outputs = readFileSync(outFile, 'utf8');
-    assert.match(outputs, /version=1\.0\.0/);
-    assert.match(outputs, /wheel-sha256=[0-9a-f]{64}/);
+    writeFileSync(join(dir, 'dist'), 'a file');
+    const result = run(dir, bin, { INPUT_OUT_DIR: 'dist' });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /not a directory/);
+    assert.equal(readFileSync(join(dir, 'dist'), 'utf8'), 'a file');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
-    assert.throws(() =>
-      execFileSync('bash', [PACKAGE_SH], {
-        cwd: dir,
-        env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, INPUT_CHECKSUMS: 'invalid' },
-      }),
-    );
+test('an invalid checksums flag is rejected before anything runs', () => {
+  const { dir, bin } = sandbox();
+  try {
+    const result = run(dir, bin, { INPUT_CHECKSUMS: 'invalid' });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /expected 'true' or 'false'/);
+    assert.equal(existsSync(join(dir, 'uv.log')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a missing uv fails with a message naming the build image', () => {
+  const { dir, bin } = sandbox({ withUv: false });
+  try {
+    const result = run(dir, bin, {});
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /uv is not on PATH.*build image/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
