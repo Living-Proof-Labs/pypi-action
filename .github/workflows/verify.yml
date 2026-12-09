@@ -14,8 +14,12 @@ permissions:
   contents: read
 jobs:
   verify:
-    # Runs on the host until the first pypi-action tooling image is published.
+    # Tools come from the published, digest-pinned tooling image. When this
+    # change edits the image inputs, the tooling-image job builds the candidate
+    # image from this change and runs task verify and task test:package inside it.
     runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/living-proof-labs/pypi-action:1.1.0@sha256:72b0c8dade409e68987358403b7d17a4b5f3b52512c35e521ce4f23e79745f61
     outputs:
       image-changed: ${{ steps.image.outputs.changed }}
     steps:
@@ -29,6 +33,7 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           MERGE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE" ]; then
             base="$PR_BASE"
           elif [ "$EVENT_NAME" = "merge_group" ] && [ -n "$MERGE_BASE" ]; then
@@ -44,17 +49,17 @@ jobs:
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '24.22.3'
-      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
-        with:
-          version: '3.54.0'
-      - run: task setup
-      - run: task verify
-      # Real uv, Python and build backend; the fixture builds need the network.
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-      - run: task test:package
+      - name: Link pre-baked tooling dependencies and run verify
+        run: |
+          if [ ! -e node_modules ]; then
+            ln -s /work/node_modules node_modules
+          fi
+          task verify
+      # With changed image inputs, the pinned image is stale by definition; the
+      # tooling-image job runs these builds in the image built from this change.
+      - name: Build the locked fixture with package-python
+        if: steps.image.outputs.changed == 'false'
+        run: task test:package
   tooling-image:
     needs: verify
     if: needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true'

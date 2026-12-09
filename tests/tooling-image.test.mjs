@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +21,28 @@ test('the tooling image pins uv by version and digest', () => {
 });
 
 // PYPI_ACTION_TWINE is set only inside the tooling image (see Dockerfile).
-test('inside the tooling image, uv and a venv-capable Python are installed', { skip: !process.env.PYPI_ACTION_TWINE && 'not in the tooling image' }, () => {
+const IN_IMAGE = { skip: !process.env.PYPI_ACTION_TWINE && 'not in the tooling image' };
+
+test('inside the tooling image, uv matches the pinned version', IN_IMAGE, () => {
   const uv = spawnSync('uv', ['--version'], { encoding: 'utf8' });
   assert.equal(uv.status, 0, uv.stderr);
   assert.match(uv.stdout, new RegExp(`^uv ${pinnedUv().replaceAll('.', '\\.')}[ \\n]`));
-  const py = spawnSync('python3', ['-c', 'import ensurepip, venv'], { encoding: 'utf8' });
-  assert.equal(py.status, 0, py.stderr);
+});
+
+test('inside the tooling image, python3 creates a working venv with pip', IN_IMAGE, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'tooling-venv-'));
+  try {
+    const venv = path.join(dir, 'venv');
+    const created = spawnSync('python3', ['-m', 'venv', venv], { encoding: 'utf8' });
+    assert.equal(created.status, 0, created.stderr);
+    const python = path.join(venv, 'bin/python');
+    const prefix = spawnSync(python, ['-c', 'import sys; print(sys.prefix != sys.base_prefix)'], { encoding: 'utf8' });
+    assert.equal(prefix.status, 0, prefix.stderr);
+    assert.equal(prefix.stdout.trim(), 'True');
+    const pip = spawnSync(python, ['-m', 'pip', '--version'], { encoding: 'utf8' });
+    assert.equal(pip.status, 0, pip.stderr);
+    assert.ok(pip.stdout.includes(venv), `pip must run from the venv: ${pip.stdout}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
