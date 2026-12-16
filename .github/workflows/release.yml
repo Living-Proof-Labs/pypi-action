@@ -16,7 +16,7 @@ jobs:
     if: needs.verify.result == 'success' && github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.4.2
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.11
     with:
       draft-release: ${{ needs.verify.outputs.image-changed == 'true' }}
   publish-tooling:
@@ -64,7 +64,7 @@ jobs:
           ref: ${{ needs.release.outputs.git-tag }}
           persist-credentials: false
       - id: build
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@359a132a85c9d55ecf8941f030a35988b206d665 # v2.3.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@66e94a1c7d6c0baef0d7e52b4ec2034412286531 # v2.4.0
         with:
           mode: release
           version: ${{ needs.release.outputs.version }}
@@ -189,7 +189,7 @@ jobs:
           test -f "$RUNNER_TEMP/release-manual/index.html"
       - name: Assemble the release manual with open PR previews
         if: steps.freshness.outputs.current == 'true'
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@c7b79cc828e2a4745c448ab765589e02f8d8a821 # v2.1.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@66e94a1c7d6c0baef0d7e52b4ec2034412286531 # v2.4.0
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml

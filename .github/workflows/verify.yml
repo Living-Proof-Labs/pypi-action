@@ -19,7 +19,7 @@ jobs:
     # image from this change and runs task verify and task test:package inside it.
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/pypi-action:1.1.0@sha256:72b0c8dade409e68987358403b7d17a4b5f3b52512c35e521ce4f23e79745f61
+      image: ghcr.io/living-proof-labs/pypi-action:1.2.0@sha256:0ddccfba1d6c13f37c59c80483059bfbab6a7e186594965b97447e971351d268
     outputs:
       image-changed: ${{ steps.image.outputs.changed }}
     steps:
@@ -70,7 +70,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.4.2
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.11
   verification-gate:
     name: Repository verification gate
     if: always()
@@ -79,7 +79,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.4.2
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.11
         with:
           needs: ${{ toJSON(needs) }}
           required-jobs: verify, tooling-image, release-candidate
