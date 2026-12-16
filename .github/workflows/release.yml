@@ -64,7 +64,7 @@ jobs:
           ref: ${{ needs.release.outputs.git-tag }}
           persist-credentials: false
       - id: build
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@d942a5584df569dfb89e616a67ed9e32c36b64ae # v1.2.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@359a132a85c9d55ecf8941f030a35988b206d665 # v2.3.0
         with:
           mode: release
           version: ${{ needs.release.outputs.version }}
@@ -74,6 +74,9 @@ jobs:
     needs: [release, build-manual]
     if: "!cancelled() && needs.build-manual.result == 'success'"
     runs-on: ubuntu-24.04
+    concurrency:
+      group: repository-manual-pages
+      cancel-in-progress: false
     permissions:
       contents: read
       pages: write
@@ -175,9 +178,32 @@ jobs:
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
                   summary.write("Skipped stale deployment: workflow revision is no longer main\n")
           PYTHON
+      - name: Extract the verified release manual
+        if: steps.freshness.outputs.current == 'true'
+        env:
+          NAME_READBACK: ${{ steps.pages-name-first.outcome == 'success' && steps.pages-name-first.outputs.download-path || steps.pages-name-retry.outputs.download-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-manual"
+          tar -xf "$NAME_READBACK/artifact.tar" -C "$RUNNER_TEMP/release-manual"
+          test -f "$RUNNER_TEMP/release-manual/index.html"
+      - name: Assemble the release manual with open PR previews
+        if: steps.freshness.outputs.current == 'true'
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@c7b79cc828e2a4745c448ab765589e02f8d8a821 # v2.1.1
+        with:
+          main-dir: ${{ runner.temp }}/release-manual
+          preview-workflow: manual.yml
+          output-dir: ${{ runner.temp }}/combined-site
+      - name: Upload the manual and previews
+        if: steps.freshness.outputs.current == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages-previews
+          path: ${{ runner.temp }}/combined-site
+          include-hidden-files: true
       - name: Deploy manual
         if: steps.freshness.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         with:
-          artifact_name: ${{ needs.build-manual.outputs.artifact-name }}
+          artifact_name: github-pages-previews
