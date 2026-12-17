@@ -35,7 +35,7 @@ jobs:
           ref: ${{ needs.release.outputs.git-tag }}
           persist-credentials: false
       - id: build
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@487c01395e1c029f82fd1b4fd9d12642006730e0 # v2.4.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
           mode: release
           version: ${{ needs.release.outputs.version }}
@@ -163,7 +163,7 @@ jobs:
           test -f "$RUNNER_TEMP/release-manual/index.html"
       - name: Assemble the release manual with open PR previews
         if: steps.freshness.outputs.current == 'true'
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@487c01395e1c029f82fd1b4fd9d12642006730e0 # v2.4.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
