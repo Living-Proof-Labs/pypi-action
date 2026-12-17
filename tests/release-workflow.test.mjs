@@ -46,6 +46,39 @@ test('release workflow pins deploy-docs, build-manual, and release success condi
   assert.equal(release.with, undefined);
 });
 
+const DEPLOY_PAGES = 'actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e';
+
+for (const [file, jobName] of [['release.yml', 'deploy-docs'], ['manual-previews.yml', 'deploy-docs']]) {
+  test(file + ' scopes the Pages artifact by run attempt and retries deploy-pages once', () => {
+    const workflow = parse(readFileSync(path.join(WORKFLOWS, file), 'utf8'));
+    const deploy = job(workflow, jobName);
+    assert.equal(deploy.env?.PAGES_ARTIFACT, 'github-pages-previews-$' + '{{ github.run_attempt }}');
+    const steps = deploy.steps;
+    const upload = steps.find((step) => String(step.uses ?? '').startsWith('actions/upload-pages-artifact@'));
+    assert.equal(upload?.with?.name, '$' + '{{ env.PAGES_ARTIFACT }}');
+    const first = steps.find((step) => step.id === 'deploy_manual');
+    const retry = steps.find((step) => step.id === 'deploy_manual_retry');
+    assert.ok(first && retry, 'missing deploy_manual or deploy_manual_retry step');
+    assert.equal(first.uses, DEPLOY_PAGES);
+    assert.equal(retry.uses, DEPLOY_PAGES);
+    assert.equal(first['continue-on-error'], true);
+    assert.equal(retry['continue-on-error'], undefined, 'the retry must fail the job');
+    assert.equal(first.with.artifact_name, '$' + '{{ env.PAGES_ARTIFACT }}');
+    assert.deepEqual(retry.with, first.with, 'the retry must use the same inputs');
+    assert.equal(retry.if, "steps.deploy_manual.outcome == 'failure'");
+    const settle = steps[steps.indexOf(first) + 1];
+    assert.equal(settle.if, retry.if);
+    assert.match(settle.run, /\bsleep 15\b/);
+    assert.equal(steps.indexOf(retry), steps.indexOf(settle) + 1, 'the retry follows the settle step');
+    assert.equal(
+      deploy.environment.url,
+      '$' + '{{ steps.deploy_manual_retry.outputs.page_url || steps.deploy_manual.outputs.page_url }}',
+    );
+    assert.equal(steps.filter((step) => String(step.uses ?? '').startsWith('actions/deploy-pages@')).length, 2);
+    assert.equal(steps.some((step) => step.id === 'deployment'), false);
+  });
+}
+
 test('every workflow YAML file parses', () => {
   const names = readdirSync(WORKFLOWS)
     .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
