@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -8,16 +8,19 @@ import YAML from 'yaml';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = (name) => YAML.parse(readFileSync(path.join(ROOT, '.github/workflows', name), 'utf8'));
-const PINNED_IMAGE = /^ghcr\.io\/living-proof-labs\/pypi-action:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/;
+const PINNED_IMAGE = /^ghcr\.io\/living-proof-labs\/livingproof:\d+\.\d+\.\d+-development@sha256:[0-9a-f]{64}$/;
 const HOST_SETUP = /^(actions\/setup-node|go-task\/setup-task|astral-sh\/setup-uv|actions\/setup-python)@/;
 
-test('verify runs inside the version- and digest-pinned tooling image', () => {
-  // npm test (task verify) runs offline without network access, so this check
-  // validates the version@sha256: format only; tests/real/verify-pin.real.mjs
-  // (run by task test:package) verifies the digest against the GitHub release.
+test('no repository Dockerfile or tooling-image workflow remains', () => {
+  assert.throws(() => accessSync(path.join(ROOT, 'Dockerfile'), constants.F_OK), { code: 'ENOENT' });
+  assert.throws(() => accessSync(path.join(ROOT, '.github/workflows/tooling-image.yml'), constants.F_OK), { code: 'ENOENT' });
+});
+
+test('verify runs inside the version- and digest-pinned shared -development image with --user root', () => {
   const job = load('verify.yml').jobs.verify;
   const image = typeof job.container === 'string' ? job.container : job.container?.image;
   assert.match(image ?? '', PINNED_IMAGE);
+  assert.equal(job.container?.options, '--user root');
 });
 
 test('verify installs no tools on the host', () => {
@@ -26,25 +29,23 @@ test('verify installs no tools on the host', () => {
   }
 });
 
-test('verify sends testing to the candidate image when package.json or package-lock.json changes', () => {
-  const step = load('verify.yml').jobs.verify.steps.find((s) => s.id === 'image');
-  assert.ok(step, 'verify must have an image-change detection step');
-  const normalized = step.run.replace(/\\\n/g, ' ');
-  const diffMatch = /git diff --quiet "\$base" HEAD -- ([^;]+)/.exec(normalized);
-  assert.ok(diffMatch, 'image-change detection step must diff against $base');
-  const paths = diffMatch[1].trim().split(/\s+/);
-  assert.ok(paths.includes('package.json'), 'package.json must trigger the candidate image when node_modules is reused');
-  assert.ok(paths.includes('package-lock.json'), 'package-lock.json must trigger the candidate image when node_modules is reused');
+test('verify installs npm dependencies and twine from uploader-constraints.txt into a job venv', () => {
+  const script = load('verify.yml').jobs.verify.steps.map((step) => step.run ?? '').join('\n');
+  assert.match(script, /npm ci --ignore-scripts/);
+  assert.match(script, /uv venv\b/);
+  assert.match(script, /uv pip install\b[^\n]*-c \.github\/actions\/check-pypi-metadata\/uploader-constraints\.txt/);
+  assert.match(script, /PYPI_ACTION_TWINE=/);
 });
 
-test('package-python real builds run in the pinned image, or in the candidate image when its inputs change', () => {
-  const steps = load('verify.yml').jobs.verify.steps;
-  const real = steps.filter((step) => /\btask test:package\b/.test(step.run ?? ''));
-  assert.equal(real.length, 1);
-  assert.equal(real[0].if, "steps.image.outputs.changed == 'false'");
-  const build = load('tooling-image.yml').jobs.build.steps.map((step) => step.run ?? '').join('\n');
-  assert.match(build, /docker run --rm "\$image" task verify\n/);
-  assert.match(build, /docker run --rm "\$image" task test:package\n/);
-  // The candidate image job runs exactly when the pinned image would be stale.
-  assert.equal(load('verify.yml').jobs['tooling-image'].if, "needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true'");
+test('verify runs task verify and task test:package in the shared -development image without tooling-image', () => {
+  const workflow = load('verify.yml');
+  assert.equal(workflow.jobs['tooling-image'], undefined);
+  const steps = workflow.jobs.verify.steps;
+  const verifyStep = steps.find((step) => /\btask verify\b/.test(step.run ?? ''));
+  const packageStep = steps.find((step) => /\btask test:package\b/.test(step.run ?? ''));
+  assert.ok(verifyStep, 'verify must run task verify');
+  assert.ok(packageStep, 'verify must run task test:package');
+  assert.equal(verifyStep.if, undefined);
+  assert.equal(packageStep.if, undefined);
+  assert.deepEqual(workflow.jobs['verification-gate'].needs, ['verify', 'release-candidate']);
 });

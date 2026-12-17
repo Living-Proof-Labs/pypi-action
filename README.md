@@ -97,6 +97,9 @@ jobs:
 
 ## Development
 
+Requires Node `>=24.10.0` and Task `3.54.0` (both provided by the shared
+`ghcr.io/living-proof-labs/livingproof:<version>-development` image):
+
 ```bash
 task setup
 task verify
