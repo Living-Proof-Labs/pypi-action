@@ -35,7 +35,7 @@ jobs:
           ref: ${{ needs.release.outputs.git-tag }}
           persist-credentials: false
       - id: build
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@487c01395e1c029f82fd1b4fd9d12642006730e0 # v2.4.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
           mode: release
           version: ${{ needs.release.outputs.version }}
@@ -54,7 +54,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy_manual_retry.outputs.page_url || steps.deploy_manual.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
     env:
       # One Pages artifact per attempt: a rerun must not meet the artifact of an earlier attempt.
       PAGES_ARTIFACT: github-pages-previews-${{ github.run_attempt }}
@@ -163,33 +163,15 @@ jobs:
           test -f "$RUNNER_TEMP/release-manual/index.html"
       - name: Assemble the release manual with open PR previews
         if: steps.freshness.outputs.current == 'true'
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@487c01395e1c029f82fd1b4fd9d12642006730e0 # v2.4.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
+          artifact-name: ${{ env.PAGES_ARTIFACT }}
           output-dir: ${{ runner.temp }}/combined-site
-      - name: Upload the manual and previews
-        if: steps.freshness.outputs.current == 'true'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          name: ${{ env.PAGES_ARTIFACT }}
-          path: ${{ runner.temp }}/combined-site
-          include-hidden-files: true
       - name: Deploy manual
         if: steps.freshness.outputs.current == 'true'
-        id: deploy_manual
-        continue-on-error: true
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
-        with:
-          artifact_name: ${{ env.PAGES_ARTIFACT }}
-      - name: Let the artifact listing settle before one retry
-        if: steps.deploy_manual.outcome == 'failure'
-        run: |
-          echo '::warning::actions/deploy-pages could not read the Pages artifact; retrying once.'
-          sleep 15
-      - name: Retry the Pages deployment once
-        id: deploy_manual_retry
-        if: steps.deploy_manual.outcome == 'failure'
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        id: deployment
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
           artifact_name: ${{ env.PAGES_ARTIFACT }}
