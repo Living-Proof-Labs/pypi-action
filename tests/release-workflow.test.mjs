@@ -46,36 +46,31 @@ test('release workflow pins deploy-docs, build-manual, and release success condi
   assert.equal(release.with, undefined);
 });
 
-const DEPLOY_PAGES = 'actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e';
+const PUBLISHER_SHA = 'd63892a3d2549c6e33910d9dae64e5a5d989ad8e';
+const PUBLISH_PREVIEWS = `Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@${PUBLISHER_SHA}`;
+const DEPLOY_PAGES = `Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@${PUBLISHER_SHA}`;
 
 for (const [file, jobName] of [['release.yml', 'deploy-docs'], ['manual-previews.yml', 'deploy-docs']]) {
-  test(file + ' scopes the Pages artifact by run attempt and retries deploy-pages once', () => {
+  test(file + ' scopes the Pages artifact by run attempt and uses shared deploy-pages', () => {
     const workflow = parse(readFileSync(path.join(WORKFLOWS, file), 'utf8'));
     const deploy = job(workflow, jobName);
     assert.equal(deploy.env?.PAGES_ARTIFACT, 'github-pages-previews-$' + '{{ github.run_attempt }}');
     const steps = deploy.steps;
-    const upload = steps.find((step) => String(step.uses ?? '').startsWith('actions/upload-pages-artifact@'));
-    assert.equal(upload?.with?.name, '$' + '{{ env.PAGES_ARTIFACT }}');
-    const first = steps.find((step) => step.id === 'deploy_manual');
-    const retry = steps.find((step) => step.id === 'deploy_manual_retry');
-    assert.ok(first && retry, 'missing deploy_manual or deploy_manual_retry step');
-    assert.equal(first.uses, DEPLOY_PAGES);
-    assert.equal(retry.uses, DEPLOY_PAGES);
-    assert.equal(first['continue-on-error'], true);
-    assert.equal(retry['continue-on-error'], undefined, 'the retry must fail the job');
-    assert.equal(first.with.artifact_name, '$' + '{{ env.PAGES_ARTIFACT }}');
-    assert.deepEqual(retry.with, first.with, 'the retry must use the same inputs');
-    assert.equal(retry.if, "steps.deploy_manual.outcome == 'failure'");
-    const settle = steps[steps.indexOf(first) + 1];
-    assert.equal(settle.if, retry.if);
-    assert.match(settle.run, /\bsleep 15\b/);
-    assert.equal(steps.indexOf(retry), steps.indexOf(settle) + 1, 'the retry follows the settle step');
     assert.equal(
-      deploy.environment.url,
-      '$' + '{{ steps.deploy_manual_retry.outputs.page_url || steps.deploy_manual.outputs.page_url }}',
+      steps.filter((step) => String(step.uses ?? '').startsWith('actions/upload-pages-artifact@')).length,
+      0,
     );
-    assert.equal(steps.filter((step) => String(step.uses ?? '').startsWith('actions/deploy-pages@')).length, 2);
-    assert.equal(steps.some((step) => step.id === 'deployment'), false);
+    const assemble = steps.find((step) => String(step.uses ?? '').startsWith('Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@'));
+    assert.equal(assemble?.uses, PUBLISH_PREVIEWS);
+    assert.equal(assemble?.with?.['artifact-name'], '$' + '{{ env.PAGES_ARTIFACT }}');
+    const deployment = steps.at(-1);
+    assert.equal(deployment?.id, 'deployment');
+    assert.equal(deployment?.uses, DEPLOY_PAGES);
+    assert.equal(deployment?.['continue-on-error'], undefined);
+    assert.equal(deployment?.with?.artifact_name, '$' + '{{ env.PAGES_ARTIFACT }}');
+    assert.equal(deploy.environment.url, '$' + '{{ steps.deployment.outputs.page_url }}');
+    assert.equal(steps.filter((step) => String(step.uses ?? '').startsWith('actions/deploy-pages@')).length, 0);
+    assert.equal(steps.some((step) => step.id === 'deploy_manual' || step.id === 'deploy_manual_retry'), false);
   });
 }
 
