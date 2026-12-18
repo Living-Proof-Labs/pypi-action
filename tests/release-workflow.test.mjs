@@ -46,7 +46,7 @@ test('release workflow pins deploy-docs, build-manual, and release success condi
   assert.equal(release.with, undefined);
 });
 
-const PUBLISHER_SHA = 'd63892a3d2549c6e33910d9dae64e5a5d989ad8e';
+const PUBLISHER_SHA = '0167a2cd0b1baef5775c319c4adcdac1af515954';
 const PUBLISH_PREVIEWS = `Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@${PUBLISHER_SHA}`;
 const DEPLOY_PAGES = `Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@${PUBLISHER_SHA}`;
 
