@@ -12,7 +12,7 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.3.3-development@sha256:880b2ae3e047fd79e4a82777516d12251177801f16974b456d97c36c0e0968e6
+      image: ghcr.io/living-proof-labs/livingproof:17.4.1-development@sha256:05a43c70ef9d093aa0c313813a03643d297756018b843f97da2d3adaafd4a487
       options: --user root
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -35,7 +35,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.18
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.20
   verification-gate:
     name: Repository verification gate
     if: always()
@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.18
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.20
         with:
           needs: ${{ toJSON(needs) }}
           required-jobs: verify, release-candidate
