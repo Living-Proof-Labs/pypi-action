@@ -46,9 +46,8 @@ test('release workflow pins deploy-docs, build-manual, and release success condi
   assert.equal(release.with, undefined);
 });
 
-const PUBLISHER_SHA = '0167a2cd0b1baef5775c319c4adcdac1af515954';
-const PUBLISH_PREVIEWS = `Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@${PUBLISHER_SHA}`;
-const DEPLOY_PAGES = `Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@${PUBLISHER_SHA}`;
+const PUBLISH_PREVIEWS = /^Living-Proof-Labs\/living-proof-labs\.github\.io\/\.github\/actions\/publish-pr-previews@([a-f0-9]{40})$/;
+const DEPLOY_PAGES = /^Living-Proof-Labs\/living-proof-labs\.github\.io\/\.github\/actions\/deploy-pages@([a-f0-9]{40})$/;
 
 for (const [file, jobName] of [['release.yml', 'deploy-docs'], ['manual-previews.yml', 'deploy-docs']]) {
   test(file + ' scopes the Pages artifact by run attempt and uses shared deploy-pages', () => {
@@ -61,11 +60,13 @@ for (const [file, jobName] of [['release.yml', 'deploy-docs'], ['manual-previews
       0,
     );
     const assemble = steps.find((step) => String(step.uses ?? '').startsWith('Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@'));
-    assert.equal(assemble?.uses, PUBLISH_PREVIEWS);
+    assert.match(assemble?.uses ?? '', PUBLISH_PREVIEWS, 'preview assembly must use the shared action pinned to a full commit');
     assert.equal(assemble?.with?.['artifact-name'], '$' + '{{ env.PAGES_ARTIFACT }}');
     const deployment = steps.at(-1);
     assert.equal(deployment?.id, 'deployment');
-    assert.equal(deployment?.uses, DEPLOY_PAGES);
+    assert.match(deployment?.uses ?? '', DEPLOY_PAGES, 'deployment must use the shared action pinned to a full commit');
+    assert.equal(deployment.uses.match(DEPLOY_PAGES)[1], assemble.uses.match(PUBLISH_PREVIEWS)[1],
+      'preview assembly and deployment must use the same publisher commit');
     assert.equal(deployment?.['continue-on-error'], undefined);
     assert.equal(deployment?.with?.artifact_name, '$' + '{{ env.PAGES_ARTIFACT }}');
     assert.equal(deploy.environment.url, '$' + '{{ steps.deployment.outputs.page_url }}');
