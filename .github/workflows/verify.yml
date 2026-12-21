@@ -12,7 +12,7 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.8.9-development@sha256:e272e0ce68663e5468fee4e0c37044763cdc3cc1b83deb618971e938efe77ba3
+      image: ghcr.io/living-proof-labs/livingproof:17.8.16-development@sha256:31d8cbef622aa0285fe63c740bb98e09741b3b6b017bf426a1a8e17e2312d521
       options: --user root
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
