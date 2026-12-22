@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Retry failed PyPI attestation run
+description: >-
+  Rerun the failed publish job of a protected-main publish-pypi.yml run only when its log confirms
+  a transient Sigstore Rekor 5xx error before upload and public PyPI confirms no files exist for that version.
+inputs:
+  distribution:
+    description: Python distribution name published to PyPI (normalized per PEP 503).
+    required: true
+  prepare-job:
+    description: Exact name of the preparation job that must have succeeded in the failed attempt.
+    required: false
+    default: prepare
+  publish-job:
+    description: Exact name of the single publication job that must have failed in the failed attempt.
+    required: false
+    default: publish
+  max-attempts:
+    description: >-
+      Maximum total workflow run attempts allowed (2 or 3). Default 2 permits one automatic rerun;
+      GITHUB_TOKEN-triggered reruns may suppress chained workflow_run events on attempt 2.
+    required: false
+    default: '2'
+  settle-seconds:
+    description: Seconds to wait after confirming a Rekor 5xx failure before checking PyPI and rerunning (0 to 300).
+    required: false
+    default: '30'
+outputs:
+  retried:
+    description: Whether a rerun of failed jobs was requested (true or false).
+    value: ${{ steps.retry.outputs.retried }}
+  reason:
+    description: Human-readable explanation of the retry or skip decision.
+    value: ${{ steps.retry.outputs.reason }}
+  run-url:
+    description: URL of the inspected publish-pypi.yml workflow run.
+    value: ${{ steps.retry.outputs.run-url }}
+runs:
+  using: composite
+  steps:
+    - name: Refuse an OpenID Connect-enabled job
+      shell: bash
+      run: |
+        if [[ -v ACTIONS_ID_TOKEN_REQUEST_TOKEN || -v ACTIONS_ID_TOKEN_REQUEST_URL ]]; then
+          printf '%s\n' 'Run retry-pypi outside any job with OpenID Connect credentials.' >&2
+          exit 1
+        fi
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '24.22.3'
+    - name: Evaluate PyPI state and rerun transient Rekor 5xx failure
+      id: retry
+      shell: bash
+      env:
+        RETRY_ACTION_PATH: ${{ github.action_path }}
+        RETRY_DISTRIBUTION: ${{ inputs.distribution }}
+        RETRY_PREPARE_JOB: ${{ inputs.prepare-job }}
+        RETRY_PUBLISH_JOB: ${{ inputs.publish-job }}
+        RETRY_MAX_ATTEMPTS: ${{ inputs.max-attempts }}
+        RETRY_SETTLE_SECONDS: ${{ inputs.settle-seconds }}
+        GH_TOKEN: ${{ github.token }}
+      run: node "$RETRY_ACTION_PATH/retry.mjs"
