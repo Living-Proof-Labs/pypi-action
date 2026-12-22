@@ -22,6 +22,11 @@ distributions to PyPI through Trusted Publishing.
   `SHA256SUMS`.
 - [split-pypi-proof](.github/actions/split-pypi-proof/action.yml):
   authenticates split robot releases and stages original verified PyPI files.
+- [retry-pypi](.github/actions/retry-pypi/action.yml):
+  opt-in helper (outside OIDC jobs) that reruns a failed `publish-pypi.yml`
+  publish job only after confirming a transient Sigstore Rekor 5xx error
+  before upload and no files on PyPI; see
+  [Rekor 5xx retry evaluation](docs/rekor-5xx-retry.md).
 
 ## Caller usage
 

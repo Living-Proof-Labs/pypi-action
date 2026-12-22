@@ -30,6 +30,7 @@ nav:
   - Start here: index.md
   - Guides:
       - Repository overview: overview.md
+      - Rekor 5xx retry: docs/rekor-5xx-retry.md
   - Reference:
       - Tasks: tasks.md
   - Contribute: docs/contribute.md
