@@ -16,7 +16,7 @@ jobs:
     if: needs.verify.result == 'success' && github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.26
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.27
   build-manual:
     needs: [release]
     if: >-
