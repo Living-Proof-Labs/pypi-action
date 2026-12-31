@@ -38,9 +38,9 @@ jobs:
           persist-credentials: false
       - name: Find the latest published release
         id: release
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@36dd25ae1ed1e57febd5d06eb1d7dedfc2239dd4 # v2.10.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@9134867a005009d3e222af7819d2f437d55e8757 # v2.13.0
       - name: Assemble the released manual and open PR previews
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@36dd25ae1ed1e57febd5d06eb1d7dedfc2239dd4 # v2.10.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@9134867a005009d3e222af7819d2f437d55e8757 # v2.13.0
         with:
           preview-workflow: manual.yml
           release-workflow: release.yml
@@ -50,6 +50,6 @@ jobs:
           output-dir: ${{ runner.temp }}/combined-site
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@36dd25ae1ed1e57febd5d06eb1d7dedfc2239dd4 # v2.10.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@9134867a005009d3e222af7819d2f437d55e8757 # v2.13.0
         with:
           artifact_name: ${{ env.PAGES_ARTIFACT }}
